@@ -1,0 +1,10 @@
+
+const ALLOCATION_STATUS = Object.freeze({
+  ACTIVE: "ACTIVE",
+  DELIVERED: "DELIVERED",
+  CANCELLED: "CANCELLED"
+});
+
+module.exports = {
+  ALLOCATION_STATUS
+};
