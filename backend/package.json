@@ -1,0 +1,19 @@
+
+{
+  "name": "warmbridge-ai-backend",
+  "version": "1.0.0",
+  "description": "Serverless backend for WarmBridge AI",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "test": "node --test ../tests"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.1192.0",
+    "@aws-sdk/lib-dynamodb": "^3.1192.0",
+    "zod": "^4.6.7"
+  }
+}
