@@ -1,0 +1,318 @@
+{
+  "success": true,
+  "testId": "36edd0c7-ec83-4628-98c4-dabfd258acc5",
+  "testName": "WarmBridge combined lifecycle integration",
+  "totalChecks": 38,
+  "passedChecks": 38,
+  "failedChecks": 0,
+  "durationMs": 1235.46,
+  "checks": [
+    {
+      "name": "INITIAL: inventory invariant",
+      "passed": true
+    },
+    {
+      "name": "INITIAL: expected stock quantities",
+      "passed": true
+    },
+    {
+      "name": "Reservation created successfully",
+      "passed": true
+    },
+    {
+      "name": "RESERVED: inventory invariant",
+      "passed": true
+    },
+    {
+      "name": "RESERVED: expected stock quantities",
+      "passed": true
+    },
+    {
+      "name": "Claim transitioned to IN_TRANSIT",
+      "passed": true
+    },
+    {
+      "name": "PICKED_UP: inventory invariant",
+      "passed": true
+    },
+    {
+      "name": "PICKED_UP: expected stock quantities",
+      "passed": true
+    },
+    {
+      "name": "Demand reduction detects 20 excess blankets",
+      "passed": true
+    },
+    {
+      "name": "DEMAND_REDUCED: inventory invariant",
+      "passed": true
+    },
+    {
+      "name": "DEMAND_REDUCED: expected stock quantities",
+      "passed": true
+    },
+    {
+      "name": "Greedy planner proposes 15 to B and 5 to C",
+      "passed": true
+    },
+    {
+      "name": "Atomic transfer of 15 blankets to B",
+      "passed": true
+    },
+    {
+      "name": "REALLOCATED_TO_B: inventory invariant",
+      "passed": true
+    },
+    {
+      "name": "REALLOCATED_TO_B: expected stock quantities",
+      "passed": true
+    },
+    {
+      "name": "Duplicate transfer returns original result",
+      "passed": true
+    },
+    {
+      "name": "Stale reallocation recommendation rejected",
+      "passed": true
+    },
+    {
+      "name": "Refreshed planner identifies remaining excess",
+      "passed": true
+    },
+    {
+      "name": "Atomic transfer of remaining 5 blankets to C",
+      "passed": true
+    },
+    {
+      "name": "REALLOCATED_TO_C: inventory invariant",
+      "passed": true
+    },
+    {
+      "name": "REALLOCATED_TO_C: expected stock quantities",
+      "passed": true
+    },
+    {
+      "name": "Split allocations contain exactly 10, 15 and 5",
+      "passed": true
+    },
+    {
+      "name": "Delivery 1: correct quantity",
+      "passed": true
+    },
+    {
+      "name": "DELIVERY_1: inventory invariant",
+      "passed": true
+    },
+    {
+      "name": "DELIVERY_1: expected stock quantities",
+      "passed": true
+    },
+    {
+      "name": "Delivery 2: correct quantity",
+      "passed": true
+    },
+    {
+      "name": "DELIVERY_2: inventory invariant",
+      "passed": true
+    },
+    {
+      "name": "DELIVERY_2: expected stock quantities",
+      "passed": true
+    },
+    {
+      "name": "Delivery 3: correct quantity",
+      "passed": true
+    },
+    {
+      "name": "DELIVERY_3: inventory invariant",
+      "passed": true
+    },
+    {
+      "name": "DELIVERY_3: expected stock quantities",
+      "passed": true
+    },
+    {
+      "name": "Claim is completely delivered",
+      "passed": true
+    },
+    {
+      "name": "All three allocations are delivered",
+      "passed": true
+    },
+    {
+      "name": "Shelter A receives exactly 10 blankets",
+      "passed": true
+    },
+    {
+      "name": "Shelter B receives exactly 15 blankets",
+      "passed": true
+    },
+    {
+      "name": "Shelter C receives 5 and still needs 15",
+      "passed": true
+    },
+    {
+      "name": "Final physical stock remains consistent",
+      "passed": true
+    },
+    {
+      "name": "All known lifecycle audit events exist",
+      "passed": true
+    }
+  ],
+  "stockHistory": [
+    {
+      "stage": "INITIAL",
+      "total": 100,
+      "available": 100,
+      "reserved": 0,
+      "inTransit": 0,
+      "delivered": 0,
+      "version": 1
+    },
+    {
+      "stage": "RESERVED",
+      "total": 100,
+      "available": 70,
+      "reserved": 30,
+      "inTransit": 0,
+      "delivered": 0,
+      "version": 2
+    },
+    {
+      "stage": "PICKED_UP",
+      "total": 100,
+      "available": 70,
+      "reserved": 0,
+      "inTransit": 30,
+      "delivered": 0,
+      "version": 3
+    },
+    {
+      "stage": "DEMAND_REDUCED",
+      "total": 100,
+      "available": 70,
+      "reserved": 0,
+      "inTransit": 30,
+      "delivered": 0,
+      "version": 3
+    },
+    {
+      "stage": "REALLOCATED_TO_B",
+      "total": 100,
+      "available": 70,
+      "reserved": 0,
+      "inTransit": 30,
+      "delivered": 0,
+      "version": 3
+    },
+    {
+      "stage": "REALLOCATED_TO_C",
+      "total": 100,
+      "available": 70,
+      "reserved": 0,
+      "inTransit": 30,
+      "delivered": 0,
+      "version": 3
+    },
+    {
+      "stage": "DELIVERY_1",
+      "total": 100,
+      "available": 70,
+      "reserved": 0,
+      "inTransit": 20,
+      "delivered": 10,
+      "version": 4
+    },
+    {
+      "stage": "DELIVERY_2",
+      "total": 100,
+      "available": 70,
+      "reserved": 0,
+      "inTransit": 5,
+      "delivered": 25,
+      "version": 5
+    },
+    {
+      "stage": "DELIVERY_3",
+      "total": 100,
+      "available": 70,
+      "reserved": 0,
+      "inTransit": 0,
+      "delivered": 30,
+      "version": 6
+    }
+  ],
+  "finalState": {
+    "inventory": {
+      "reservedQuantity": 0,
+      "createdAt": "2026-12-18T13:28:07.491Z",
+      "collectionPointId": "test-point-36edd0c7-ec83-4628-98c4-dabfd258acc5",
+      "inTransitQuantity": 0,
+      "availableQuantity": 70,
+      "condition": "GOOD",
+      "itemType": "BLANKET",
+      "totalQuantity": 100,
+      "updatedAt": "2026-12-18T13:28:08.209Z",
+      "version": 6,
+      "bundleId": "9bfacaae-3125-4213-af0a-907e04113eb3",
+      "deliveredQuantity": 30,
+      "sizeCategory": "GENERAL"
+    },
+    "claim": {
+      "claimId": "35fdc52538dedc242d889204bc1a38955a76a7df7b6d1ac4c454d0d2e1f63162",
+      "quantity": 30,
+      "deliveredQuantity": 30,
+      "status": "DELIVERED"
+    },
+    "shelters": [
+      {
+        "name": "Integration Shelter A",
+        "required": 10,
+        "committed": 0,
+        "delivered": 10,
+        "remaining": 0,
+        "status": "FULFILLED"
+      },
+      {
+        "name": "Integration Shelter B",
+        "required": 15,
+        "committed": 0,
+        "delivered": 15,
+        "remaining": 0,
+        "status": "FULFILLED"
+      },
+      {
+        "name": "Integration Shelter C",
+        "required": 20,
+        "committed": 0,
+        "delivered": 5,
+        "remaining": 15,
+        "status": "OPEN"
+      }
+    ],
+    "allocations": [
+      {
+        "quantity": 10,
+        "delivered": 10,
+        "status": "DELIVERED"
+      },
+      {
+        "quantity": 15,
+        "delivered": 15,
+        "status": "DELIVERED"
+      },
+      {
+        "quantity": 5,
+        "delivered": 5,
+        "status": "DELIVERED"
+      }
+    ]
+  },
+  "failure": null,
+  "cleanup": {
+    "attempted": 19,
+    "failed": 0,
+    "successful": true
+  }
+}

@@ -169,7 +169,8 @@ async function updateDemandAtomically(
         excessCommitment,
 
         reallocationRequired:
-            excessCommitment > 0
+            excessCommitment > 0,
+            operationId
     };
 }
 
