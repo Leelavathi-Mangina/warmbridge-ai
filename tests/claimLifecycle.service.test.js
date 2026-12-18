@@ -3,9 +3,10 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 
 const {
-    pickupClaim
+    pickupClaim,
+    cancelClaim,
+    expireClaim
 } = require("../backend/services/claimLifecycle.service");
-
 
 function createFixture() {
 
@@ -648,4 +649,519 @@ test("does not retry unexpected database errors", async () => {
 
     assert.equal(calls.writes, 1);
     assert.equal(calls.sleeps, 0);
+});
+
+
+
+function createReleaseFixture() {
+
+    const fixture = createFixture();
+
+    const request = {
+        requestId: "request-001",
+        requiredQuantity: 80,
+        committedQuantity: 30,
+        deliveredQuantity: 0,
+        remainingQuantity: 50,
+        status: "OPEN",
+        version: 2
+    };
+
+    const allocation = {
+        allocationId: "claim-001#1",
+        claimId: "claim-001",
+        requestId: "request-001",
+        quantity: 30,
+        deliveredQuantity: 0,
+        status: "ACTIVE",
+        version: 1
+    };
+
+    const releaseArguments = [];
+
+    fixture.dependencies.getRequestById =
+        async () => request;
+
+    fixture.dependencies.getAllocationById =
+        async () => allocation;
+
+    fixture.dependencies.releaseClaimAtomically =
+        async (
+            claim,
+            inventory,
+            currentRequest,
+            currentAllocation,
+            targetStatus,
+            performedBy,
+            currentTime
+        ) => {
+
+            fixture.calls.writes++;
+
+            releaseArguments.push({
+                claim,
+                inventory,
+                request: currentRequest,
+                allocation: currentAllocation,
+                targetStatus,
+                performedBy,
+                currentTime
+            });
+
+            return {
+                ...claim,
+                status: targetStatus,
+                version: claim.version + 1,
+                releasedAt: currentTime.toISOString()
+            };
+        };
+
+    return {
+        ...fixture,
+        request,
+        allocation,
+        releaseArguments
+    };
+}
+
+
+// TEST 1
+test("successfully cancels reserved claim", async () => {
+
+    const {
+        dependencies,
+        calls,
+        releaseArguments
+    } = createReleaseFixture();
+
+    const result = await cancelClaim(
+        "claim-001",
+        "volunteer-001",
+        dependencies
+    );
+
+    assert.equal(result.replayed, false);
+    assert.equal(result.claim.status, "CANCELLED");
+    assert.equal(calls.writes, 1);
+
+    assert.equal(
+        releaseArguments[0].performedBy,
+        "volunteer-001"
+    );
+});
+
+
+// TEST 2
+test("rejects cancellation without volunteer identity", async () => {
+
+    const { dependencies, calls } =
+        createReleaseFixture();
+
+    await assert.rejects(
+        () => cancelClaim(
+            "claim-001",
+            "",
+            dependencies
+        ),
+        matchesError(401, "UNAUTHENTICATED")
+    );
+
+    assert.equal(calls.writes, 0);
+});
+
+
+// TEST 3
+test("rejects cancellation by a different volunteer", async () => {
+
+    const { dependencies, calls } =
+        createReleaseFixture();
+
+    await assert.rejects(
+        () => cancelClaim(
+            "claim-001",
+            "volunteer-002",
+            dependencies
+        ),
+        matchesError(403, "CLAIM_ACCESS_DENIED")
+    );
+
+    assert.equal(calls.writes, 0);
+});
+
+
+// TEST 4
+test("duplicate cancellation does not release stock again", async () => {
+
+    const { claim, dependencies, calls } =
+        createReleaseFixture();
+
+    claim.status = "CANCELLED";
+
+    const result = await cancelClaim(
+        "claim-001",
+        "volunteer-001",
+        dependencies
+    );
+
+    assert.equal(result.replayed, true);
+    assert.equal(calls.writes, 0);
+});
+
+
+// TEST 5
+test("rejects cancellation of in-transit claim", async () => {
+
+    const { claim, dependencies, calls } =
+        createReleaseFixture();
+
+    claim.status = "IN_TRANSIT";
+
+    await assert.rejects(
+        () => cancelClaim(
+            "claim-001",
+            "volunteer-001",
+            dependencies
+        ),
+        matchesError(409, "INVALID_CLAIM_STATUS")
+    );
+
+    assert.equal(calls.writes, 0);
+});
+
+
+// TEST 6
+test("rejects expiry before reservation deadline", async () => {
+
+    const { dependencies, calls } =
+        createReleaseFixture();
+
+    await assert.rejects(
+        () => expireClaim(
+            "claim-001",
+            dependencies
+        ),
+        matchesError(
+            409,
+            "RESERVATION_NOT_EXPIRED"
+        )
+    );
+
+    assert.equal(calls.writes, 0);
+});
+
+
+// TEST 7
+test("successfully expires reservation exactly at deadline", async () => {
+
+    const {
+        claim,
+        dependencies,
+        calls,
+        releaseArguments
+    } = createReleaseFixture();
+
+    dependencies.now = () =>
+        new Date(claim.expiresAt);
+
+    const result = await expireClaim(
+        "claim-001",
+        dependencies
+    );
+
+    assert.equal(result.claim.status, "EXPIRED");
+    assert.equal(result.replayed, false);
+    assert.equal(calls.writes, 1);
+
+    assert.equal(
+        releaseArguments[0].performedBy,
+        "SYSTEM"
+    );
+});
+
+
+// TEST 8
+test("duplicate expiry does not release stock again", async () => {
+
+    const { claim, dependencies, calls } =
+        createReleaseFixture();
+
+    claim.status = "EXPIRED";
+
+    const result = await expireClaim(
+        "claim-001",
+        dependencies
+    );
+
+    assert.equal(result.replayed, true);
+    assert.equal(calls.writes, 0);
+});
+
+
+// TEST 9
+test("never expires physically collected inventory", async () => {
+
+    const { claim, dependencies, calls } =
+        createReleaseFixture();
+
+    claim.status = "IN_TRANSIT";
+
+    dependencies.now = () =>
+        new Date("2026-12-18T11:00:00.000Z");
+
+    await assert.rejects(
+        () => expireClaim(
+            "claim-001",
+            dependencies
+        ),
+        matchesError(409, "INVALID_CLAIM_STATUS")
+    );
+
+    assert.equal(calls.writes, 0);
+});
+
+
+// TEST 10
+test("rejects release when reserved inventory is insufficient", async () => {
+
+    const { inventory, dependencies, calls } =
+        createReleaseFixture();
+
+    inventory.availableQuantity = 90;
+    inventory.reservedQuantity = 10;
+
+    await assert.rejects(
+        () => cancelClaim(
+            "claim-001",
+            "volunteer-001",
+            dependencies
+        ),
+        matchesError(500, "INVENTORY_INCONSISTENT")
+    );
+
+    assert.equal(calls.writes, 0);
+});
+
+
+// TEST 11
+test("rejects release when shelter commitment is insufficient", async () => {
+
+    const { request, dependencies, calls } =
+        createReleaseFixture();
+
+    request.committedQuantity = 10;
+    request.remainingQuantity = 70;
+
+    await assert.rejects(
+        () => cancelClaim(
+            "claim-001",
+            "volunteer-001",
+            dependencies
+        ),
+        matchesError(500, "REQUEST_INCONSISTENT")
+    );
+
+    assert.equal(calls.writes, 0);
+});
+
+
+// TEST 12
+test("rejects release with mismatched allocation", async () => {
+
+    const { allocation, dependencies, calls } =
+        createReleaseFixture();
+
+    allocation.quantity = 20;
+
+    await assert.rejects(
+        () => cancelClaim(
+            "claim-001",
+            "volunteer-001",
+            dependencies
+        ),
+        matchesError(500, "ALLOCATION_INCONSISTENT")
+    );
+
+    assert.equal(calls.writes, 0);
+});
+
+
+// TEST 13
+test("allows release after shelter requirement reduction", async () => {
+
+    const { request, dependencies, calls } =
+        createReleaseFixture();
+
+    request.requiredQuantity = 20;
+    request.remainingQuantity = 0;
+
+    const result = await cancelClaim(
+        "claim-001",
+        "volunteer-001",
+        dependencies
+    );
+
+    assert.equal(result.claim.status, "CANCELLED");
+    assert.equal(calls.writes, 1);
+});
+
+
+// TEST 14
+test("allows release from cancelled shelter request", async () => {
+
+    const { request, dependencies, calls } =
+        createReleaseFixture();
+
+    request.status = "CANCELLED";
+    request.remainingQuantity = 0;
+
+    const result = await cancelClaim(
+        "claim-001",
+        "volunteer-001",
+        dependencies
+    );
+
+    assert.equal(result.claim.status, "CANCELLED");
+    assert.equal(calls.writes, 1);
+});
+
+
+// TEST 15
+test("rejects expiry when concurrent pickup wins", async () => {
+
+    const { claim, dependencies, calls } =
+        createReleaseFixture();
+
+    dependencies.now = () =>
+        new Date(claim.expiresAt);
+
+    dependencies.releaseClaimAtomically =
+        async () => {
+
+            calls.writes++;
+
+            claim.status = "IN_TRANSIT";
+            claim.version = 2;
+
+            throw createConflictError();
+        };
+
+    await assert.rejects(
+        () => expireClaim(
+            "claim-001",
+            dependencies
+        ),
+        matchesError(409, "INVALID_CLAIM_STATUS")
+    );
+
+    assert.equal(calls.writes, 1);
+    assert.equal(calls.sleeps, 0);
+});
+
+
+// TEST 16
+test("recovers successful cancellation after lost response", async () => {
+
+    const { claim, dependencies, calls } =
+        createReleaseFixture();
+
+    dependencies.releaseClaimAtomically =
+        async () => {
+
+            calls.writes++;
+
+            claim.status = "CANCELLED";
+            claim.version = 2;
+
+            throw new Error("Response lost");
+        };
+
+    const result = await cancelClaim(
+        "claim-001",
+        "volunteer-001",
+        dependencies
+    );
+
+    assert.equal(result.replayed, true);
+    assert.equal(result.claim.status, "CANCELLED");
+    assert.equal(calls.writes, 1);
+});
+
+
+// TEST 17
+test("retries release using latest shelter demand version", async () => {
+
+    const {
+        request,
+        dependencies,
+        calls
+    } = createReleaseFixture();
+
+    const versions = [];
+
+    dependencies.releaseClaimAtomically =
+        async (claim, inventory, currentRequest) => {
+
+            calls.writes++;
+
+            versions.push(currentRequest.version);
+
+            if (calls.writes === 1) {
+
+                request.requiredQuantity = 20;
+                request.remainingQuantity = 0;
+                request.version = 3;
+
+                throw createConflictError();
+            }
+
+            assert.equal(
+                currentRequest.requiredQuantity,
+                20
+            );
+
+            return {
+                ...claim,
+                status: "CANCELLED",
+                version: 2
+            };
+        };
+
+    const result = await cancelClaim(
+        "claim-001",
+        "volunteer-001",
+        dependencies
+    );
+
+    assert.equal(result.replayed, false);
+    assert.deepEqual(versions, [2, 3]);
+    assert.equal(calls.writes, 2);
+    assert.equal(calls.sleeps, 1);
+});
+
+
+// TEST 18
+test("stops release after maximum retry attempts", async () => {
+
+    const { dependencies, calls } =
+        createReleaseFixture();
+
+    dependencies.releaseClaimAtomically =
+        async () => {
+
+            calls.writes++;
+
+            throw createConflictError();
+        };
+
+    await assert.rejects(
+        () => cancelClaim(
+            "claim-001",
+            "volunteer-001",
+            dependencies
+        ),
+        matchesError(409, "RELEASE_CONFLICT")
+    );
+
+    assert.equal(calls.writes, 3);
+    assert.equal(calls.sleeps, 2);
 });

@@ -5,7 +5,9 @@ const assert = require("node:assert/strict");
 const TABLES = require("../backend/config/tables");
 
 const {
-    pickupClaimAtomically
+    pickupClaimAtomically,
+    getAllocationById,
+    releaseClaimAtomically
 } = require("../backend/repositories/claimLifecycle.repository");
 
 
@@ -301,4 +303,366 @@ test("pickup propagates database transaction failure", async () => {
         ),
         (actualError) => actualError === error
     );
+});
+
+
+
+function createReleaseFixture() {
+
+    const fixture = createFixture();
+
+    const request = {
+        requestId: "request-001",
+        requiredQuantity: 80,
+        committedQuantity: 30,
+        deliveredQuantity: 0,
+        remainingQuantity: 50,
+        status: "OPEN",
+        version: 2
+    };
+
+    const allocation = {
+        allocationId: "claim-001#1",
+        claimId: "claim-001",
+        requestId: "request-001",
+        quantity: 30,
+        deliveredQuantity: 0,
+        status: "ACTIVE",
+        version: 1
+    };
+
+    return {
+        ...fixture,
+        request,
+        allocation
+    };
+}
+
+
+async function executeRelease(
+    fixture,
+    targetStatus = "CANCELLED"
+) {
+
+    const result = await releaseClaimAtomically(
+        fixture.claim,
+        fixture.inventory,
+        fixture.request,
+        fixture.allocation,
+        targetStatus,
+        targetStatus === "EXPIRED"
+            ? "SYSTEM"
+            : fixture.claim.volunteerId,
+        fixture.currentTime,
+        fixture.client
+    );
+
+    return {
+        result,
+        items: fixture.commands[0].input.TransactItems
+    };
+}
+
+
+// TEST 1
+test("release creates one transaction with five operations", async () => {
+
+    const fixture = createReleaseFixture();
+
+    const { items } = await executeRelease(fixture);
+
+    assert.equal(fixture.commands.length, 1);
+    assert.equal(items.length, 5);
+
+    assert.deepEqual(
+        items.map(item =>
+            (item.Update ?? item.Put).TableName
+        ),
+        [
+            TABLES.INVENTORY,
+            TABLES.REQUESTS,
+            TABLES.CLAIMS,
+            TABLES.CLAIM_ALLOCATIONS,
+            TABLES.AUDIT_EVENTS
+        ]
+    );
+});
+
+
+// TEST 2
+test("release restores available stock and protects inventory version", async () => {
+
+    const { items } = await executeRelease(
+        createReleaseFixture()
+    );
+
+    const update = items[0].Update;
+
+    assert.match(
+        update.UpdateExpression,
+        /availableQuantity = availableQuantity \+ :q/
+    );
+
+    assert.match(
+        update.UpdateExpression,
+        /reservedQuantity = reservedQuantity - :q/
+    );
+
+    assert.match(
+        update.ConditionExpression,
+        /reservedQuantity >= :q/
+    );
+
+    assert.match(
+        update.ConditionExpression,
+        /#version = :expectedVersion/
+    );
+
+    assert.equal(
+        update.ExpressionAttributeValues[":q"],
+        30
+    );
+});
+
+
+// TEST 3
+test("release restores normal remaining shelter demand", async () => {
+
+    const { items } = await executeRelease(
+        createReleaseFixture()
+    );
+
+    const update = items[1].Update;
+
+    assert.equal(
+        update.ExpressionAttributeValues[":remaining"],
+        80
+    );
+
+    assert.match(
+        update.UpdateExpression,
+        /committedQuantity = committedQuantity - :q/
+    );
+
+    assert.match(
+        update.ConditionExpression,
+        /committedQuantity >= :q/
+    );
+
+    assert.match(
+        update.ConditionExpression,
+        /#version = :expectedVersion/
+    );
+});
+
+
+// TEST 4
+test("release recalculates demand after requirement reduction", async () => {
+
+    const fixture = createReleaseFixture();
+
+    fixture.request.requiredQuantity = 20;
+    fixture.request.remainingQuantity = 0;
+
+    const { items } = await executeRelease(fixture);
+
+    assert.equal(
+        items[1].Update
+            .ExpressionAttributeValues[":remaining"],
+        20
+    );
+});
+
+
+// TEST 5
+test("release keeps cancelled shelter demand at zero", async () => {
+
+    const fixture = createReleaseFixture();
+
+    fixture.request.status = "CANCELLED";
+    fixture.request.remainingQuantity = 0;
+
+    const { items } = await executeRelease(fixture);
+
+    assert.equal(
+        items[1].Update
+            .ExpressionAttributeValues[":remaining"],
+        0
+    );
+});
+
+
+// TEST 6
+test("cancellation protects claim state, ownership and version", async () => {
+
+    const { result, items } = await executeRelease(
+        createReleaseFixture()
+    );
+
+    const update = items[2].Update;
+
+    assert.equal(result.status, "CANCELLED");
+    assert.equal(result.version, 2);
+
+    assert.match(
+        update.ConditionExpression,
+        /#status = :reserved/
+    );
+
+    assert.match(
+        update.ConditionExpression,
+        /volunteerId = :volunteerId/
+    );
+
+    assert.match(
+        update.ConditionExpression,
+        /#version = :expectedVersion/
+    );
+
+    assert.doesNotMatch(
+        update.ConditionExpression,
+        /expiresAt <= :now/
+    );
+});
+
+
+// TEST 7
+test("expiry transaction requires reservation deadline to pass", async () => {
+
+    const fixture = createReleaseFixture();
+
+    fixture.currentTime = new Date(
+        "2026-12-18T10:31:00.000Z"
+    );
+
+    const { result, items } = await executeRelease(
+        fixture,
+        "EXPIRED"
+    );
+
+    assert.equal(result.status, "EXPIRED");
+
+    assert.match(
+        items[2].Update.ConditionExpression,
+        /expiresAt <= :now/
+    );
+
+    assert.equal(
+        items[4].Put.Item.performedBy,
+        "SYSTEM"
+    );
+});
+
+
+// TEST 8
+test("release cancels only the matching undelivered allocation", async () => {
+
+    const { items } = await executeRelease(
+        createReleaseFixture()
+    );
+
+    const update = items[3].Update;
+
+    assert.equal(
+        update.ExpressionAttributeValues[":cancelled"],
+        "CANCELLED"
+    );
+
+    assert.match(
+        update.ConditionExpression,
+        /#status = :active/
+    );
+
+    assert.match(
+        update.ConditionExpression,
+        /claimId = :claimId/
+    );
+
+    assert.match(
+        update.ConditionExpression,
+        /requestId = :requestId/
+    );
+
+    assert.match(
+        update.ConditionExpression,
+        /quantity = :q/
+    );
+
+    assert.match(
+        update.ConditionExpression,
+        /deliveredQuantity = :zero/
+    );
+
+    assert.match(
+        update.ConditionExpression,
+        /#version = :expectedVersion/
+    );
+});
+
+
+// TEST 9
+test("release creates deterministic cancellation audit event", async () => {
+
+    const { items } = await executeRelease(
+        createReleaseFixture()
+    );
+
+    const put = items[4].Put;
+
+    assert.equal(
+        put.Item.eventId,
+        "claim-001#CANCELLED"
+    );
+
+    assert.equal(
+        put.Item.eventType,
+        "CLAIM_CANCELLED"
+    );
+
+    assert.equal(
+        put.Item.performedBy,
+        "volunteer-001"
+    );
+
+    assert.equal(
+        put.ConditionExpression,
+        "attribute_not_exists(eventId)"
+    );
+});
+
+
+// TEST 10
+test("allocation retrieval uses strongly consistent read", async () => {
+
+    const fixture = createReleaseFixture();
+
+    fixture.client.send = async (command) => {
+
+        fixture.commands.push(command);
+
+        return {
+            Item: fixture.allocation
+        };
+    };
+
+    const result = await getAllocationById(
+        "claim-001#1",
+        fixture.client
+    );
+
+    const input = fixture.commands[0].input;
+
+    assert.equal(
+        input.TableName,
+        TABLES.CLAIM_ALLOCATIONS
+    );
+
+    assert.equal(input.ConsistentRead, true);
+
+    assert.deepEqual(
+        input.Key,
+        { allocationId: "claim-001#1" }
+    );
+
+    assert.deepEqual(result, fixture.allocation);
 });
