@@ -15,6 +15,8 @@ import CoordinatorDashboard from "./pages/CoordinatorDashboard";
 
 import ShelterDashboard from "./pages/ShelterDashboard";
 
+import VolunteerDashboard from "./pages/VolunteerDashboard";
+
 export default function App() {
   const auth = useAuth();
 
@@ -96,6 +98,15 @@ export default function App() {
   if (auth.isAuthenticated && profile?.role === "SHELTER") {
     return (
       <ShelterDashboard
+        accessToken={auth.user.access_token}
+        onLogout={logout}
+      />
+    );
+  }
+
+  if (auth.isAuthenticated && profile?.role === "VOLUNTEER") {
+    return (
+      <VolunteerDashboard
         accessToken={auth.user.access_token}
         onLogout={logout}
       />
