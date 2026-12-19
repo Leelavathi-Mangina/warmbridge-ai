@@ -13,6 +13,8 @@ import { apiRequest } from "./services/api.js";
 
 import CoordinatorDashboard from "./pages/CoordinatorDashboard";
 
+import ShelterDashboard from "./pages/ShelterDashboard";
+
 export default function App() {
   const auth = useAuth();
 
@@ -85,6 +87,15 @@ export default function App() {
   if (auth.isAuthenticated && profile?.role === "COORDINATOR") {
     return (
       <CoordinatorDashboard
+        accessToken={auth.user.access_token}
+        onLogout={logout}
+      />
+    );
+  }
+
+  if (auth.isAuthenticated && profile?.role === "SHELTER") {
+    return (
+      <ShelterDashboard
         accessToken={auth.user.access_token}
         onLogout={logout}
       />
