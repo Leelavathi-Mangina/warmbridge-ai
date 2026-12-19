@@ -2,10 +2,7 @@ const test = require("node:test");
 
 const assert = require("node:assert/strict");
 
-const {
-  handler,
-} = require("../backend/handlers/api.handler");
-
+const { handler } = require("../backend/handlers/api-handler");
 
 // Helper to simulate API Gateway REST requests
 function createEvent({
@@ -17,7 +14,6 @@ function createEvent({
   body,
   headers = {},
 } = {}) {
-
   const event = {
     httpMethod: method,
     path,
@@ -39,15 +35,11 @@ function createEvent({
   }
 
   if (body !== undefined) {
-    event.body =
-      typeof body === "string"
-        ? body
-        : JSON.stringify(body);
+    event.body = typeof body === "string" ? body : JSON.stringify(body);
   }
 
   return event;
 }
-
 
 // Verify error status and response code
 function assertError(response, status, code) {
@@ -59,7 +51,6 @@ function assertError(response, status, code) {
 
   assert.equal(body.error.code, code);
 }
-
 
 // 1. Public health endpoint
 test("health endpoint works without authentication", async () => {
@@ -74,18 +65,16 @@ test("health endpoint works without authentication", async () => {
   assert.equal(body.data.status, "healthy");
 });
 
-
 // 2. Authentication required
 test("rejects unauthenticated inventory access", async () => {
   const response = await handler(
     createEvent({
       path: "/api/v1/inventory",
-    })
+    }),
   );
 
   assertError(response, 401, "UNAUTHENTICATED");
 });
-
 
 // 3. Reject ID tokens
 test("rejects non-access tokens", async () => {
@@ -94,12 +83,11 @@ test("rejects non-access tokens", async () => {
       path: "/api/v1/inventory",
       role: "VOLUNTEER",
       tokenUse: "id",
-    })
+    }),
   );
 
   assertError(response, 401, "INVALID_TOKEN_TYPE");
 });
-
 
 // 4. Reject unknown roles
 test("rejects unsupported application roles", async () => {
@@ -107,12 +95,11 @@ test("rejects unsupported application roles", async () => {
     createEvent({
       path: "/api/v1/inventory",
       role: "ADMIN",
-    })
+    }),
   );
 
   assertError(response, 403, "INVALID_USER_ROLE");
 });
-
 
 // 5. Reject ambiguous roles
 test("rejects multiple application roles", async () => {
@@ -120,12 +107,11 @@ test("rejects multiple application roles", async () => {
     createEvent({
       path: "/api/v1/inventory",
       role: "VOLUNTEER,COORDINATOR",
-    })
+    }),
   );
 
   assertError(response, 403, "INVALID_USER_ROLE");
 });
-
 
 // 6. Volunteer cannot create inventory
 test("rejects inventory creation by volunteer", async () => {
@@ -134,12 +120,11 @@ test("rejects inventory creation by volunteer", async () => {
       method: "POST",
       path: "/api/v1/inventory",
       role: "VOLUNTEER",
-    })
+    }),
   );
 
   assertError(response, 403, "ACCESS_DENIED");
 });
-
 
 // 7. Shelter cannot create inventory
 test("rejects inventory creation by shelter", async () => {
@@ -148,12 +133,11 @@ test("rejects inventory creation by shelter", async () => {
       method: "POST",
       path: "/api/v1/inventory",
       role: "SHELTER",
-    })
+    }),
   );
 
   assertError(response, 403, "ACCESS_DENIED");
 });
-
 
 // 8. Volunteer cannot modify demand
 test("rejects demand modification by volunteer", async () => {
@@ -162,12 +146,11 @@ test("rejects demand modification by volunteer", async () => {
       method: "PATCH",
       path: "/api/v1/requests/request-1",
       role: "VOLUNTEER",
-    })
+    }),
   );
 
   assertError(response, 403, "ACCESS_DENIED");
 });
-
 
 // 9. Coordinator cannot claim as volunteer
 test("rejects reservation by coordinator", async () => {
@@ -176,12 +159,11 @@ test("rejects reservation by coordinator", async () => {
       method: "POST",
       path: "/api/v1/claims",
       role: "COORDINATOR",
-    })
+    }),
   );
 
   assertError(response, 403, "ACCESS_DENIED");
 });
-
 
 // 10. Missing request body
 test("rejects missing JSON body", async () => {
@@ -190,12 +172,11 @@ test("rejects missing JSON body", async () => {
       method: "POST",
       path: "/api/v1/inventory",
       role: "COORDINATOR",
-    })
+    }),
   );
 
   assertError(response, 400, "BODY_REQUIRED");
 });
-
 
 // 11. Invalid JSON
 test("rejects malformed JSON", async () => {
@@ -205,12 +186,11 @@ test("rejects malformed JSON", async () => {
       path: "/api/v1/inventory",
       role: "COORDINATOR",
       body: '{"quantity":',
-    })
+    }),
   );
 
   assertError(response, 400, "INVALID_JSON");
 });
-
 
 // 12. Invalid body type
 test("rejects JSON array request body", async () => {
@@ -220,12 +200,11 @@ test("rejects JSON array request body", async () => {
       path: "/api/v1/inventory",
       role: "COORDINATOR",
       body: [],
-    })
+    }),
   );
 
   assertError(response, 400, "INVALID_BODY");
 });
-
 
 // 13. Oversized body
 test("rejects oversized request body", async () => {
@@ -237,12 +216,11 @@ test("rejects oversized request body", async () => {
       body: {
         notes: "a".repeat(33000),
       },
-    })
+    }),
   );
 
   assertError(response, 413, "BODY_TOO_LARGE");
 });
-
 
 // 14. Missing idempotency key
 test("rejects reservation without idempotency key", async () => {
@@ -256,16 +234,11 @@ test("rejects reservation without idempotency key", async () => {
         requestId: "request-1",
         quantity: 10,
       },
-    })
+    }),
   );
 
-  assertError(
-    response,
-    400,
-    "IDEMPOTENCY_KEY_REQUIRED"
-  );
+  assertError(response, 400, "IDEMPOTENCY_KEY_REQUIRED");
 });
-
 
 // 15. Reject invalid inventory quantity
 test("rejects negative inventory quantity", async () => {
@@ -281,12 +254,11 @@ test("rejects negative inventory quantity", async () => {
         condition: "GOOD",
         quantity: -10,
       },
-    })
+    }),
   );
 
   assertError(response, 400, "VALIDATION_ERROR");
 });
-
 
 // 16. Reject conflicting identifiers
 test("rejects request ID conflicting with URL", async () => {
@@ -300,16 +272,11 @@ test("rejects request ID conflicting with URL", async () => {
         requiredQuantity: 10,
         expectedVersion: 1,
       },
-    })
+    }),
   );
 
-  assertError(
-    response,
-    400,
-    "IDENTIFIER_MISMATCH"
-  );
+  assertError(response, 400, "IDENTIFIER_MISMATCH");
 });
-
 
 // 17. Unknown API endpoint
 test("returns 404 for unknown authenticated route", async () => {
@@ -317,12 +284,11 @@ test("returns 404 for unknown authenticated route", async () => {
     createEvent({
       path: "/api/v1/unknown",
       role: "VOLUNTEER",
-    })
+    }),
   );
 
   assertError(response, 404, "ROUTE_NOT_FOUND");
 });
-
 
 // 18. Current authenticated user
 test("returns verified volunteer identity", async () => {
@@ -331,21 +297,17 @@ test("returns verified volunteer identity", async () => {
       path: "/api/v1/me",
       role: "VOLUNTEER",
       userId: "volunteer-123",
-    })
+    }),
   );
 
   assert.equal(response.statusCode, 200);
 
   const body = JSON.parse(response.body);
 
-  assert.equal(
-    body.data.userId,
-    "volunteer-123"
-  );
+  assert.equal(body.data.userId, "volunteer-123");
 
   assert.equal(body.data.role, "VOLUNTEER");
 });
-
 
 // 19. Reject client-controlled identity
 test("rejects volunteer identity supplied in reservation body", async () => {
@@ -363,12 +325,11 @@ test("rejects volunteer identity supplied in reservation body", async () => {
         quantity: 10,
         volunteerId: "another-volunteer",
       },
-    })
+    }),
   );
 
   assertError(response, 400, "VALIDATION_ERROR");
 });
-
 
 // 20. Reject missing subject identifier
 test("rejects token without valid user identity", async () => {
@@ -377,7 +338,7 @@ test("rejects token without valid user identity", async () => {
       path: "/api/v1/inventory",
       role: "VOLUNTEER",
       userId: "",
-    })
+    }),
   );
 
   assertError(response, 401, "UNAUTHENTICATED");
