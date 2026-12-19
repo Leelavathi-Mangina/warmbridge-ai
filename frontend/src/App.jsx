@@ -11,6 +11,8 @@ import {
 
 import { apiRequest } from "./services/api.js";
 
+import CoordinatorDashboard from "./pages/CoordinatorDashboard";
+
 export default function App() {
   const auth = useAuth();
 
@@ -24,10 +26,7 @@ export default function App() {
     setProfile(null);
 
     try {
-      const data = await apiRequest(
-        "/me",
-        auth.user?.access_token
-      );
+      const data = await apiRequest("/me", auth.user?.access_token);
 
       setProfile(data);
     } catch (err) {
@@ -40,24 +39,24 @@ export default function App() {
   async function logout() {
     const domain = import.meta.env.VITE_COGNITO_DOMAIN;
     const clientId = import.meta.env.VITE_COGNITO_CLIENT_ID;
-    const logoutUri =
-      import.meta.env.VITE_COGNITO_REDIRECT_URI;
+    const logoutUri = import.meta.env.VITE_COGNITO_REDIRECT_URI;
+
+    setProfile(null);
+    setError("");
 
     await auth.removeUser();
 
     window.location.assign(
       `${domain}/logout?client_id=${encodeURIComponent(
-        clientId
-      )}&logout_uri=${encodeURIComponent(logoutUri)}`
+        clientId,
+      )}&logout_uri=${encodeURIComponent(logoutUri)}`,
     );
   }
 
   if (auth.isLoading) {
     return (
       <div className="min-h-screen grid place-items-center bg-slate-50">
-        <p className="text-slate-600">
-          Loading WarmBridge AI...
-        </p>
+        <p className="text-slate-600">Loading WarmBridge AI...</p>
       </div>
     );
   }
@@ -70,9 +69,7 @@ export default function App() {
             Authentication error
           </h2>
 
-          <p className="mt-3 text-slate-600">
-            {auth.error.message}
-          </p>
+          <p className="mt-3 text-slate-600">{auth.error.message}</p>
 
           <button
             onClick={() => auth.signinRedirect()}
@@ -85,15 +82,22 @@ export default function App() {
     );
   }
 
+  if (auth.isAuthenticated && profile?.role === "COORDINATOR") {
+    return (
+      <CoordinatorDashboard
+        accessToken={auth.user.access_token}
+        onLogout={logout}
+      />
+    );
+  }
+
   if (auth.isAuthenticated) {
     return (
       <div className="min-h-screen bg-slate-50">
         <header className="bg-white border-b border-slate-200 p-5 flex justify-between items-center">
           <div className="flex items-center gap-3">
             <HeartHandshake className="text-teal-700" />
-            <h1 className="font-bold text-xl">
-              WarmBridge AI
-            </h1>
+            <h1 className="font-bold text-xl">WarmBridge AI</h1>
           </div>
 
           <button
@@ -107,29 +111,19 @@ export default function App() {
 
         <main className="max-w-4xl mx-auto p-6">
           <div className="bg-white rounded-2xl p-8 shadow-sm">
-            <h2 className="text-2xl font-bold">
-              Welcome to WarmBridge AI
-            </h2>
+            <h2 className="text-2xl font-bold">Welcome to WarmBridge AI</h2>
 
-            <p className="mt-2 text-green-700">
-              Cognito login successful.
-            </p>
+            <p className="mt-2 text-green-700">Cognito login successful.</p>
 
             <button
               onClick={verifyProfile}
               disabled={loading}
               className="mt-6 bg-teal-700 text-white px-5 py-3 rounded-xl disabled:opacity-50"
             >
-              {loading
-                ? "Verifying..."
-                : "Verify backend access"}
+              {loading ? "Verifying..." : "Verify backend access"}
             </button>
 
-            {error && (
-              <p className="mt-4 text-red-600">
-                {error}
-              </p>
-            )}
+            {error && <p className="mt-4 text-red-600">{error}</p>}
 
             {profile && (
               <div className="mt-6 bg-slate-100 p-5 rounded-xl">
@@ -161,8 +155,8 @@ export default function App() {
         </h1>
 
         <p className="mt-4 text-lg text-slate-600">
-          Connecting winter donations to shelters
-          through coordinated volunteer deliveries.
+          Connecting winter donations to shelters through coordinated volunteer
+          deliveries.
         </p>
 
         <div className="grid sm:grid-cols-3 gap-4 mt-10">
@@ -189,13 +183,9 @@ export default function App() {
             >
               <Icon className="mx-auto text-teal-700" size={30} />
 
-              <h2 className="font-semibold mt-3">
-                {title}
-              </h2>
+              <h2 className="font-semibold mt-3">{title}</h2>
 
-              <p className="text-sm text-slate-500 mt-2">
-                {description}
-              </p>
+              <p className="text-sm text-slate-500 mt-2">{description}</p>
             </div>
           ))}
         </div>
