@@ -1,16 +1,10 @@
-
 import { useCallback, useEffect, useState } from "react";
-import {
-  ClipboardList,
-  Package,
-  Truck,
-  CheckCircle,
-  Plus,
-} from "lucide-react";
+import { ClipboardList, Package, Truck, CheckCircle, Plus } from "lucide-react";
 
 import DashboardLayout from "../components/DashboardLayout";
 import StatCard from "../components/StatCard";
 import StatusBadge from "../components/StatusBadge";
+import AIRequestAssistant from "../components/AIRequestAssistant";
 import { apiRequest } from "../services/api";
 
 const initialForm = {
@@ -25,10 +19,7 @@ const initialForm = {
 const inputClass =
   "w-full border border-slate-300 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500";
 
-export default function ShelterDashboard({
-  accessToken,
-  onLogout,
-}) {
+export default function ShelterDashboard({ accessToken, onLogout }) {
   const [shelters, setShelters] = useState([]);
   const [requests, setRequests] = useState([]);
   const [form, setForm] = useState(initialForm);
@@ -74,6 +65,27 @@ export default function ShelterDashboard({
     }));
   }
 
+  function applyAISuggestion(item) {
+    if (submitting || loading) return;
+
+    setForm((previous) => ({
+      ...previous,
+      itemType: item.itemType,
+      sizeCategory: item.sizeCategory,
+      requiredQuantity: String(item.quantity),
+    }));
+
+    setError("");
+    setMessage(
+      "AI suggestion applied. Select the shelter, review urgency and confirm the request.",
+    );
+
+    document.getElementById("create-resource-request")?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
+  }
+
   async function createRequest(event) {
     event.preventDefault();
 
@@ -116,7 +128,7 @@ export default function ShelterDashboard({
       await loadData();
     } catch (err) {
       setError(
-        `${err.message}. Refresh requests before retrying if the outcome is uncertain.`
+        `${err.message}. Refresh requests before retrying if the outcome is uncertain.`,
       );
     } finally {
       setSubmitting(false);
@@ -152,7 +164,7 @@ export default function ShelterDashboard({
       requiredQuantity > 100000
     ) {
       setError(
-        `Quantity must be an integer between ${request.deliveredQuantity} and 100000.`
+        `Quantity must be an integer between ${request.deliveredQuantity} and 100000.`,
       );
       return;
     }
@@ -169,12 +181,12 @@ export default function ShelterDashboard({
             requiredQuantity,
             expectedVersion: editingVersion,
           }),
-        }
+        },
       );
 
       if (result.reallocationRequired) {
         setMessage(
-          `Demand updated. ${result.excessCommitment} excess committed items require resolution.`
+          `Demand updated. ${result.excessCommitment} excess committed items require resolution.`,
         );
       } else {
         setMessage("Shelter demand updated successfully.");
@@ -187,11 +199,11 @@ export default function ShelterDashboard({
         cancelEditing();
         await loadData();
         setError(
-          "Request changed. Review the latest quantities and try again."
+          "Request changed. Review the latest quantities and try again.",
         );
       } else {
         setError(
-          `${err.message}. Refresh before retrying if the outcome is uncertain.`
+          `${err.message}. Refresh before retrying if the outcome is uncertain.`,
         );
       }
     } finally {
@@ -200,10 +212,7 @@ export default function ShelterDashboard({
   }
 
   function shelterName(id) {
-    return (
-      shelters.find((shelter) => shelter.shelterId === id)?.name ||
-      id
-    );
+    return shelters.find((shelter) => shelter.shelterId === id)?.name || id;
   }
 
   function calculateExcess(request) {
@@ -214,10 +223,7 @@ export default function ShelterDashboard({
     return Math.max(
       0,
       request.committedQuantity -
-        Math.max(
-          0,
-          request.requiredQuantity - request.deliveredQuantity
-        )
+        Math.max(0, request.requiredQuantity - request.deliveredQuantity),
     );
   }
 
@@ -235,7 +241,7 @@ export default function ShelterDashboard({
         committed: 0,
         delivered: 0,
         remaining: 0,
-      }
+      },
     );
 
   return (
@@ -302,9 +308,7 @@ export default function ShelterDashboard({
       </div>
 
       <section className="mt-8 bg-white border border-slate-200 rounded-2xl p-6">
-        <h3 className="text-xl font-bold">
-          Assigned shelters
-        </h3>
+        <h3 className="text-xl font-bold">Assigned shelters</h3>
 
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 mt-5">
           {shelters.map((shelter) => (
@@ -312,13 +316,9 @@ export default function ShelterDashboard({
               key={shelter.shelterId}
               className="border border-slate-200 rounded-xl p-4"
             >
-              <h4 className="font-semibold">
-                {shelter.name}
-              </h4>
+              <h4 className="font-semibold">{shelter.name}</h4>
 
-              <p className="text-sm text-slate-500 mt-2">
-                {shelter.address}
-              </p>
+              <p className="text-sm text-slate-500 mt-2">{shelter.address}</p>
 
               <p className="text-xs text-teal-700 mt-3">
                 {shelter.verificationStatus}
@@ -334,7 +334,16 @@ export default function ShelterDashboard({
         )}
       </section>
 
-      <section className="mt-8 bg-white border border-slate-200 rounded-2xl p-6">
+      <AIRequestAssistant
+        accessToken={accessToken}
+        onApply={applyAISuggestion}
+        disabled={loading || submitting}
+      />
+
+      <section
+        id="create-resource-request"
+        className="mt-8 bg-white border border-slate-200 rounded-2xl p-6 scroll-mt-6"
+      >
         <h3 className="text-xl font-bold flex items-center gap-2">
           <Plus className="text-teal-700" />
           Create resource request
@@ -357,10 +366,7 @@ export default function ShelterDashboard({
               <option value="">Select shelter</option>
 
               {shelters.map((shelter) => (
-                <option
-                  key={shelter.shelterId}
-                  value={shelter.shelterId}
-                >
+                <option key={shelter.shelterId} value={shelter.shelterId}>
                   {shelter.name}
                 </option>
               ))}
@@ -397,9 +403,7 @@ export default function ShelterDashboard({
           </label>
 
           <label className="space-y-2">
-            <span className="text-sm font-medium">
-              Required quantity
-            </span>
+            <span className="text-sm font-medium">Required quantity</span>
 
             <input
               type="number"
@@ -456,9 +460,7 @@ export default function ShelterDashboard({
       </section>
 
       <section className="mt-8 bg-white border border-slate-200 rounded-2xl p-6">
-        <h3 className="text-xl font-bold">
-          Shelter requests
-        </h3>
+        <h3 className="text-xl font-bold">Shelter requests</h3>
 
         <p className="text-sm text-slate-500 mt-2">
           Update requirements whenever shelter needs change.
@@ -497,17 +499,10 @@ export default function ShelterDashboard({
                     ["Delivered", request.deliveredQuantity],
                     ["Remaining", request.remainingQuantity],
                   ].map(([label, value]) => (
-                    <div
-                      key={label}
-                      className="bg-slate-50 rounded-lg p-3"
-                    >
-                      <p className="text-xs text-slate-500">
-                        {label}
-                      </p>
+                    <div key={label} className="bg-slate-50 rounded-lg p-3">
+                      <p className="text-xs text-slate-500">{label}</p>
 
-                      <p className="text-xl font-bold mt-1">
-                        {value}
-                      </p>
+                      <p className="text-xl font-bold mt-1">{value}</p>
                     </div>
                   ))}
                 </div>
@@ -525,9 +520,8 @@ export default function ShelterDashboard({
                     </p>
 
                     <p className="text-sm mt-1">
-                      Reserved items may need cancellation.
-                      Collected items may require reallocation
-                      to another eligible shelter.
+                      Reserved items may need cancellation. Collected items may
+                      require reallocation to another eligible shelter.
                     </p>
                   </div>
                 )}
@@ -545,9 +539,7 @@ export default function ShelterDashboard({
                         max="100000"
                         step="1"
                         value={newQuantity}
-                        onChange={(event) =>
-                          setNewQuantity(event.target.value)
-                        }
+                        onChange={(event) => setNewQuantity(event.target.value)}
                         className={inputClass}
                         disabled={submitting}
                       />
