@@ -23,9 +23,10 @@
     "minimumLatencyMs": 565,
     "maximumLatencyMs": 1140,
     "totalInputTokens": 4698,
-    "totalOutputTokens": 633,
+    "totalOutputTokens": 623,
     "totalTokens": 5331,
-    "averageTokens": 666.375
+    "averageTokens": 666.375,
+    "totalTotalTokens": 5321
   },
   "cases": [
     {
