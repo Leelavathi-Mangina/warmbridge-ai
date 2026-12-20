@@ -36,6 +36,8 @@ const { confirmDelivery } = require("../services/delivery.service");
 
 const { updateShelterDemand } = require("../services/demandUpdate.service");
 
+const { extractShelterRequest } = require("../services/aiExtraction.service");
+
 const {
   getReallocationOptions,
   confirmReallocation,
@@ -276,6 +278,46 @@ async function handler(event) {
           .filter((request) => eligibleShelterIds.has(request.shelterId))
           .map(publicRequest),
       );
+    }
+
+    // Extract shelter request suggestions using AI
+    if (method === "POST" && path === `${API_PREFIX}/ai/extract-request`) {
+      requireRole(user, ROLES.SHELTER, ROLES.COORDINATOR);
+
+      const body = parseJsonBody(event);
+
+      try {
+        const result = await extractShelterRequest(body);
+
+        return successResponse(result);
+      } catch (error) {
+        // Return safe, actionable AI-specific errors.
+        const allowedAiErrors = new Set([
+          "AI_NOT_CONFIGURED",
+          "AI_RATE_LIMIT",
+          "AI_PROVIDER_ERROR",
+          "AI_CONNECTION_ERROR",
+          "AI_TIMEOUT",
+          "AI_INCOMPLETE_RESPONSE",
+          "AI_EMPTY_RESPONSE",
+          "AI_INVALID_JSON",
+          "AI_INVALID_OUTPUT",
+        ]);
+
+        if (error instanceof AppError && allowedAiErrors.has(error.code)) {
+          console.warn(
+            JSON.stringify({
+              requestId,
+              errorCode: error.code,
+              service: "AI_EXTRACTION",
+            }),
+          );
+
+          return errorResponse(error.statusCode, error.code, error.message);
+        }
+
+        throw error;
+      }
     }
 
     // Create shelter request

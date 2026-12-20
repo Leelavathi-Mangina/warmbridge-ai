@@ -343,3 +343,232 @@ test("rejects token without valid user identity", async () => {
 
   assertError(response, 401, "UNAUTHENTICATED");
 });
+
+// 21. AI extraction requires authentication
+test("rejects unauthenticated AI extraction", async () => {
+  const response = await handler(
+    createEvent({
+      method: "POST",
+      path: "/api/v1/ai/extract-request",
+      body: {
+        text: "We need 20 blankets.",
+      },
+    })
+  );
+
+  assertError(response, 401, "UNAUTHENTICATED");
+});
+
+// 22. Volunteer cannot access AI extraction
+test("rejects AI extraction by volunteer", async () => {
+  const response = await handler(
+    createEvent({
+      method: "POST",
+      path: "/api/v1/ai/extract-request",
+      role: "VOLUNTEER",
+      body: {
+        text: "We need 20 blankets.",
+      },
+    })
+  );
+
+  assertError(response, 403, "ACCESS_DENIED");
+});
+
+// 23. Reject ID token
+test("rejects ID token for AI extraction", async () => {
+  const response = await handler(
+    createEvent({
+      method: "POST",
+      path: "/api/v1/ai/extract-request",
+      role: "SHELTER",
+      tokenUse: "id",
+      body: {
+        text: "We need 20 blankets.",
+      },
+    })
+  );
+
+  assertError(response, 401, "INVALID_TOKEN_TYPE");
+});
+
+// 24. Shelter role reaches input validation
+test("validates AI extraction input for shelter", async () => {
+  const response = await handler(
+    createEvent({
+      method: "POST",
+      path: "/api/v1/ai/extract-request",
+      role: "SHELTER",
+      body: {
+        text: "",
+      },
+    })
+  );
+
+  assertError(response, 400, "VALIDATION_ERROR");
+});
+
+// 25. Coordinator role reaches input validation
+test("validates AI extraction input for coordinator", async () => {
+  const response = await handler(
+    createEvent({
+      method: "POST",
+      path: "/api/v1/ai/extract-request",
+      role: "COORDINATOR",
+      body: {
+        text: "",
+      },
+    })
+  );
+
+  assertError(response, 400, "VALIDATION_ERROR");
+});
+
+// 26. Reject missing request body
+test("rejects missing AI extraction body", async () => {
+  const response = await handler(
+    createEvent({
+      method: "POST",
+      path: "/api/v1/ai/extract-request",
+      role: "SHELTER",
+    })
+  );
+
+  assertError(response, 400, "BODY_REQUIRED");
+});
+
+// 27. Reject excessive text length
+test("rejects oversized AI extraction text", async () => {
+  const response = await handler(
+    createEvent({
+      method: "POST",
+      path: "/api/v1/ai/extract-request",
+      role: "SHELTER",
+      body: {
+        text: "a".repeat(1001),
+      },
+    })
+  );
+
+  assertError(response, 400, "VALIDATION_ERROR");
+});
+
+// 28. Reject unexpected fields
+test("rejects client-controlled AI configuration", async () => {
+  const response = await handler(
+    createEvent({
+      method: "POST",
+      path: "/api/v1/ai/extract-request",
+      role: "SHELTER",
+      body: {
+        text: "We need 20 blankets.",
+        model: "another-model",
+      },
+    })
+  );
+
+  assertError(response, 400, "VALIDATION_ERROR");
+});
+
+// 29. Safe fallback when API key is missing
+test("returns safe AI configuration error", async () => {
+  const previousKey = process.env.GEMINI_API_KEY;
+
+  try {
+    delete process.env.GEMINI_API_KEY;
+
+    const response = await handler(
+      createEvent({
+        method: "POST",
+        path: "/api/v1/ai/extract-request",
+        role: "SHELTER",
+        body: {
+          text: "We need 20 blankets.",
+        },
+      })
+    );
+
+    assertError(response, 503, "AI_NOT_CONFIGURED");
+
+    const body = JSON.parse(response.body);
+
+    assert.match(body.error.message, /manually/i);
+
+  } finally {
+    if (previousKey === undefined) {
+      delete process.env.GEMINI_API_KEY;
+    } else {
+      process.env.GEMINI_API_KEY = previousKey;
+    }
+  }
+});
+
+// 30. Successful extraction through API handler
+test("returns successful AI suggestions through API", async () => {
+  const previousKey = process.env.GEMINI_API_KEY;
+  const previousFetch = globalThis.fetch;
+
+  try {
+    process.env.GEMINI_API_KEY = "mock-api-key";
+
+    globalThis.fetch = async () => ({
+      ok: true,
+      status: 200,
+
+      json: async () => ({
+        candidates: [
+          {
+            finishReason: "STOP",
+            content: {
+              parts: [
+                {
+                  text: JSON.stringify({
+                    items: [
+                      {
+                        itemType: "BLANKET",
+                        quantity: 20,
+                        sizeCategory: "GENERAL",
+                      },
+                    ],
+                    requiresClarification: false,
+                    clarificationQuestions: [],
+                    unsupportedItems: [],
+                  }),
+                },
+              ],
+            },
+          },
+        ],
+      }),
+    });
+
+    const response = await handler(
+      createEvent({
+        method: "POST",
+        path: "/api/v1/ai/extract-request",
+        role: "SHELTER",
+        body: {
+          text: "We need 20 blankets.",
+        },
+      })
+    );
+
+    assert.equal(response.statusCode, 200);
+
+    const body = JSON.parse(response.body);
+
+    assert.equal(body.success, true);
+    assert.equal(body.data.items[0].quantity, 20);
+    assert.equal(body.data.items[0].itemType, "BLANKET");
+    assert.equal(body.data.requiresHumanReview, true);
+
+  } finally {
+    globalThis.fetch = previousFetch;
+
+    if (previousKey === undefined) {
+      delete process.env.GEMINI_API_KEY;
+    } else {
+      process.env.GEMINI_API_KEY = previousKey;
+    }
+  }
+});
