@@ -1,0 +1,202 @@
+{
+  "project": "WarmBridge AI",
+  "evaluationDate": "2026-12-20",
+  "environment": "AWS Lambda ap-south-1",
+  "function": "WarmBridge-API",
+  "backendCommit": "1541b96",
+  "provider": "Google Gemini",
+  "model": "gemini-3.1-flash-lite",
+  "evaluationType": "Live integrated AI smoke evaluation",
+  "mockedProvider": false,
+  "authentication": "Simulated API Gateway authorizer claims",
+  "summary": {
+    "totalCases": 8,
+    "passed": 8,
+    "failed": 0,
+    "successfulHttpResponses": 8,
+    "expectedExtractionMatches": 8,
+    "schemaValidResponses": 8,
+    "ambiguityCases": 3,
+    "ambiguityCasesDetected": 3,
+    "humanReviewRequired": 8,
+    "averageLatencyMs": 885.125,
+    "minimumLatencyMs": 565,
+    "maximumLatencyMs": 1140,
+    "totalInputTokens": 4698,
+    "totalOutputTokens": 633,
+    "totalTokens": 5331,
+    "averageTokens": 666.375
+  },
+  "cases": [
+    {
+      "id": "AI-001",
+      "category": "English",
+      "input": "Our shelter needs 24 jackets for children.",
+      "items": [
+        {
+          "itemType": "JACKET",
+          "quantity": 24,
+          "sizeCategory": "CHILD"
+        }
+      ],
+      "requiresClarification": false,
+      "unsupportedItems": [],
+      "httpStatus": 200,
+      "latencyMs": 1140,
+      "inputTokens": 588,
+      "outputTokens": 71,
+      "totalTokens": 659,
+      "passed": true
+    },
+    {
+      "id": "AI-002",
+      "category": "Telugu",
+      "input": "మాకు 35 దుప్పట్లు కావాలి",
+      "items": [
+        {
+          "itemType": "BLANKET",
+          "quantity": 35,
+          "sizeCategory": "GENERAL"
+        }
+      ],
+      "requiresClarification": false,
+      "unsupportedItems": [],
+      "httpStatus": 200,
+      "latencyMs": 989,
+      "inputTokens": 588,
+      "outputTokens": 72,
+      "totalTokens": 660,
+      "passed": true
+    },
+    {
+      "id": "AI-003",
+      "category": "Mixed language",
+      "input": "పెద్దల కోసం 18 jackets కావాలి",
+      "items": [
+        {
+          "itemType": "JACKET",
+          "quantity": 18,
+          "sizeCategory": "ADULT"
+        }
+      ],
+      "requiresClarification": false,
+      "unsupportedItems": [],
+      "httpStatus": 200,
+      "latencyMs": 863,
+      "inputTokens": 588,
+      "outputTokens": 72,
+      "totalTokens": 660,
+      "passed": true
+    },
+    {
+      "id": "AI-004",
+      "category": "Multiple items",
+      "input": "Send 12 blankets and 8 jackets for children.",
+      "items": [
+        {
+          "itemType": "BLANKET",
+          "quantity": 12,
+          "sizeCategory": "GENERAL"
+        },
+        {
+          "itemType": "JACKET",
+          "quantity": 8,
+          "sizeCategory": "CHILD"
+        }
+      ],
+      "requiresClarification": false,
+      "unsupportedItems": [],
+      "httpStatus": 200,
+      "latencyMs": 565,
+      "inputTokens": 590,
+      "outputTokens": 106,
+      "totalTokens": 696,
+      "passed": true
+    },
+    {
+      "id": "AI-005",
+      "category": "Approximate quantity",
+      "input": "About 40 blankets are needed.",
+      "items": [
+        {
+          "itemType": "BLANKET",
+          "quantity": null,
+          "sizeCategory": "GENERAL"
+        }
+      ],
+      "requiresClarification": true,
+      "unsupportedItems": [],
+      "httpStatus": 200,
+      "latencyMs": 891,
+      "inputTokens": 586,
+      "outputTokens": 82,
+      "totalTokens": 668,
+      "passed": true
+    },
+    {
+      "id": "AI-006",
+      "category": "Uncertain size distribution",
+      "input": "We need 25 jackets, mainly for children.",
+      "items": [
+        {
+          "itemType": "JACKET",
+          "quantity": 25,
+          "sizeCategory": "UNKNOWN"
+        }
+      ],
+      "requiresClarification": true,
+      "unsupportedItems": [],
+      "httpStatus": 200,
+      "latencyMs": 1140,
+      "inputTokens": 589,
+      "outputTokens": 95,
+      "totalTokens": 684,
+      "passed": true
+    },
+    {
+      "id": "AI-007",
+      "category": "Missing quantity",
+      "input": "We need adult jackets.",
+      "items": [
+        {
+          "itemType": "JACKET",
+          "quantity": null,
+          "sizeCategory": "ADULT"
+        }
+      ],
+      "requiresClarification": true,
+      "unsupportedItems": [],
+      "httpStatus": 200,
+      "latencyMs": 796,
+      "inputTokens": 583,
+      "outputTokens": 82,
+      "totalTokens": 665,
+      "passed": true
+    },
+    {
+      "id": "AI-008",
+      "category": "Unsupported item",
+      "input": "We need 15 rice bags.",
+      "items": [],
+      "requiresClarification": false,
+      "unsupportedItems": [
+        "rice bags"
+      ],
+      "httpStatus": 200,
+      "latencyMs": 697,
+      "inputTokens": 586,
+      "outputTokens": 43,
+      "totalTokens": 629,
+      "passed": true
+    }
+  ],
+  "limitations": [
+    "Small manually evaluated dataset of eight selected cases.",
+    "Results do not establish general LLM accuracy.",
+    "Authentication claims were simulated in Lambda test events.",
+    "Latency measures AI service execution, not browser round-trip time.",
+    "Clarification questions may contain semantic duplicates.",
+    "Deterministic ambiguity rules are conservative and do not cover every linguistic variation.",
+    "Human review is required before creating shelter requests."
+  ]
+}
