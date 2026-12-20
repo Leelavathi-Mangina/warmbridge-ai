@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Package, Truck, Lock, CheckCircle } from "lucide-react";
 
@@ -22,10 +21,7 @@ const initialForm = {
   quantity: "",
 };
 
-export default function VolunteerDashboard({
-  accessToken,
-  onLogout,
-}) {
+export default function VolunteerDashboard({ accessToken, onLogout }) {
   const [points, setPoints] = useState([]);
   const [inventory, setInventory] = useState([]);
   const [shelters, setShelters] = useState([]);
@@ -52,28 +48,20 @@ export default function VolunteerDashboard({
     setError("");
 
     try {
-      const [
-        pointData,
-        inventoryData,
-        shelterData,
-        requestData,
-        claimData,
-      ] = await Promise.all([
-        apiRequest("/collection-points", accessToken),
-        apiRequest("/inventory", accessToken),
-        apiRequest("/shelters", accessToken),
-        apiRequest("/requests", accessToken),
-        apiRequest("/claims/me", accessToken),
-      ]);
+      const [pointData, inventoryData, shelterData, requestData, claimData] =
+        await Promise.all([
+          apiRequest("/collection-points", accessToken),
+          apiRequest("/inventory", accessToken),
+          apiRequest("/shelters", accessToken),
+          apiRequest("/requests", accessToken),
+          apiRequest("/claims/me", accessToken),
+        ]);
 
       const allocationEntries = await Promise.all(
         claimData.map(async (claim) => [
           claim.claimId,
-          await apiRequest(
-            `/claims/${claim.claimId}/allocations`,
-            accessToken
-          ),
-        ])
+          await apiRequest(`/claims/${claim.claimId}/allocations`, accessToken),
+        ]),
       );
 
       requestData.forEach((request) => {
@@ -101,33 +89,37 @@ export default function VolunteerDashboard({
   }, [loadData]);
 
   function pointName(id) {
-    return points.find(
-      (point) => point.collectionPointId === id
-    )?.name || id;
+    return points.find((point) => point.collectionPointId === id)?.name || id;
   }
 
   function shelterName(id) {
-    return shelters.find(
-      (shelter) => shelter.shelterId === id
-    )?.name || id;
+    return shelters.find((shelter) => shelter.shelterId === id)?.name || id;
   }
 
-  function destinationName(requestId) {
+  function destinationName(allocation) {
+    if (allocation.shelterName) {
+      return allocation.shelterName;
+    }
+
+    if (allocation.shelterId) {
+      return shelterName(allocation.shelterId);
+    }
+
     const request =
-      requests.find((item) => item.requestId === requestId) ||
-      requestCache.current.get(requestId);
+      requests.find((item) => item.requestId === allocation.requestId) ||
+      requestCache.current.get(allocation.requestId);
 
     return request
       ? shelterName(request.shelterId)
-      : `Request ${requestId}`;
+      : `Request ${allocation.requestId}`;
   }
 
   const availableInventory = inventory.filter(
-    (item) => item.availableQuantity > 0
+    (item) => item.availableQuantity > 0,
   );
 
   const selectedBundle = availableInventory.find(
-    (item) => item.bundleId === form.bundleId
+    (item) => item.bundleId === form.bundleId,
   );
 
   const compatibleRequests = requests
@@ -137,7 +129,7 @@ export default function VolunteerDashboard({
         request.status === "OPEN" &&
         request.remainingQuantity > 0 &&
         request.itemType === selectedBundle.itemType &&
-        request.sizeCategory === selectedBundle.sizeCategory
+        request.sizeCategory === selectedBundle.sizeCategory,
     )
     .sort((a, b) => {
       const priority = { HIGH: 0, MEDIUM: 1, LOW: 2 };
@@ -150,7 +142,7 @@ export default function VolunteerDashboard({
     });
 
   const selectedRequest = compatibleRequests.find(
-    (request) => request.requestId === form.requestId
+    (request) => request.requestId === form.requestId,
   );
 
   const maxQuantity =
@@ -158,30 +150,24 @@ export default function VolunteerDashboard({
       ? Math.min(
           selectedBundle.availableQuantity,
           selectedRequest.remainingQuantity,
-          100000
+          100000,
         )
       : 0;
 
   // Reuse an idempotency key when retrying the same
   // operation after an uncertain network/server failure.
   async function postOperation(path, payload, useKey) {
-    const body = payload === undefined
-      ? undefined
-      : JSON.stringify(payload);
+    const body = payload === undefined ? undefined : JSON.stringify(payload);
 
     const signature = `${path}:${body || ""}`;
     const headers = {};
 
     if (useKey) {
       if (!pendingKeys.current.has(signature)) {
-        pendingKeys.current.set(
-          signature,
-          crypto.randomUUID()
-        );
+        pendingKeys.current.set(signature, crypto.randomUUID());
       }
 
-      headers["Idempotency-Key"] =
-        pendingKeys.current.get(signature);
+      headers["Idempotency-Key"] = pendingKeys.current.get(signature);
     }
 
     try {
@@ -219,7 +205,7 @@ export default function VolunteerDashboard({
       setMessage(
         typeof successMessage === "function"
           ? successMessage(result)
-          : successMessage
+          : successMessage,
       );
 
       await loadData();
@@ -227,12 +213,10 @@ export default function VolunteerDashboard({
       if (err.status === 409) {
         await loadData();
 
-        setError(
-          `${err.message}. Review the refreshed data before retrying.`
-        );
+        setError(`${err.message}. Review the refreshed data before retrying.`);
       } else {
         setError(
-          `${err.message}. Refresh and verify the operation before retrying.`
+          `${err.message}. Refresh and verify the operation before retrying.`,
         );
       }
     } finally {
@@ -266,7 +250,7 @@ export default function VolunteerDashboard({
             requestId: form.requestId,
             quantity,
           },
-          true
+          true,
         );
 
         setForm(initialForm);
@@ -276,19 +260,14 @@ export default function VolunteerDashboard({
       (result) =>
         result.replayed
           ? "Existing reservation recovered."
-          : "Resources reserved successfully."
+          : "Resources reserved successfully.",
     );
   }
 
   function pickup(claim) {
     return runAction(
-      () =>
-        postOperation(
-          `/claims/${claim.claimId}/pickup`,
-          undefined,
-          false
-        ),
-      "Physical pickup confirmed. Resources are now in transit."
+      () => postOperation(`/claims/${claim.claimId}/pickup`, undefined, false),
+      "Physical pickup confirmed. Resources are now in transit.",
     );
   }
 
@@ -296,29 +275,19 @@ export default function VolunteerDashboard({
     if (!window.confirm("Release this reservation?")) return;
 
     return runAction(
-      () =>
-        postOperation(
-          `/claims/${claim.claimId}/cancel`,
-          undefined,
-          false
-        ),
-      "Reservation cancelled. Reserved stock released."
+      () => postOperation(`/claims/${claim.claimId}/cancel`, undefined, false),
+      "Reservation cancelled. Reserved stock released.",
     );
   }
 
   function deliver(claim, allocation) {
-    const remaining =
-      allocation.quantity - allocation.deliveredQuantity;
+    const remaining = allocation.quantity - allocation.deliveredQuantity;
 
     const quantity = Number(
-      deliveryQuantities[allocation.allocationId] ?? remaining
+      deliveryQuantities[allocation.allocationId] ?? remaining,
     );
 
-    if (
-      !Number.isInteger(quantity) ||
-      quantity < 1 ||
-      quantity > remaining
-    ) {
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > remaining) {
       setError(`Enter a delivery quantity from 1 to ${remaining}.`);
       return;
     }
@@ -327,27 +296,24 @@ export default function VolunteerDashboard({
       return;
     }
 
-    return runAction(
-      async () => {
-        const result = await postOperation(
-          `/claims/${claim.claimId}/deliver`,
-          {
-            allocationId: allocation.allocationId,
-            quantity,
-          },
-          true
-        );
+    return runAction(async () => {
+      const result = await postOperation(
+        `/claims/${claim.claimId}/deliver`,
+        {
+          allocationId: allocation.allocationId,
+          quantity,
+        },
+        true,
+      );
 
-        setDeliveryQuantities((previous) => {
-          const next = { ...previous };
-          delete next[allocation.allocationId];
-          return next;
-        });
+      setDeliveryQuantities((previous) => {
+        const next = { ...previous };
+        delete next[allocation.allocationId];
+        return next;
+      });
 
-        return result;
-      },
-      "Delivery confirmed successfully."
-    );
+      return result;
+    }, "Delivery confirmed successfully.");
   }
 
   // Retrieve current excess and eligible destinations.
@@ -362,9 +328,9 @@ export default function VolunteerDashboard({
     try {
       const plan = await apiRequest(
         `/claims/${claim.claimId}/reallocation-options?allocationId=${encodeURIComponent(
-          allocation.allocationId
+          allocation.allocationId,
         )}`,
-        accessToken
+        accessToken,
       );
 
       setPlans((previous) => ({
@@ -388,44 +354,35 @@ export default function VolunteerDashboard({
   function reallocate(claim, allocation, plan, recommendation) {
     if (
       !window.confirm(
-        `Transfer ${recommendation.quantity} items to ${recommendation.shelterName}?`
+        `Transfer ${recommendation.quantity} items to ${recommendation.shelterName}?`,
       )
     ) {
       return;
     }
 
-    return runAction(
-      async () => {
-        const result = await postOperation(
-          `/claims/${claim.claimId}/reallocate`,
-          {
-            sourceAllocationId: allocation.allocationId,
-            destinationRequestId:
-              recommendation.destinationRequestId,
-            quantity: recommendation.quantity,
-            expectedClaimVersion:
-              plan.expectedClaimVersion,
-            expectedAllocationVersion:
-              plan.expectedAllocationVersion,
-            expectedSourceVersion:
-              plan.expectedSourceVersion,
-            expectedDestinationVersion:
-              recommendation.expectedDestinationVersion,
-          },
-          true
-        );
+    return runAction(async () => {
+      const result = await postOperation(
+        `/claims/${claim.claimId}/reallocate`,
+        {
+          sourceAllocationId: allocation.allocationId,
+          destinationRequestId: recommendation.destinationRequestId,
+          quantity: recommendation.quantity,
+          expectedClaimVersion: plan.expectedClaimVersion,
+          expectedAllocationVersion: plan.expectedAllocationVersion,
+          expectedSourceVersion: plan.expectedSourceVersion,
+          expectedDestinationVersion: recommendation.expectedDestinationVersion,
+        },
+        true,
+      );
 
-        return result;
-      },
-      `Reallocated ${recommendation.quantity} items to ${recommendation.shelterName}. Refresh recommendations before another transfer.`
-    );
+      return result;
+    }, `Reallocated ${recommendation.quantity} items to ${recommendation.shelterName}. Refresh recommendations before another transfer.`);
   }
 
   const totals = claims.reduce(
     (sum, claim) => ({
       reserved:
-        sum.reserved +
-        (claim.status === "RESERVED" ? claim.quantity : 0),
+        sum.reserved + (claim.status === "RESERVED" ? claim.quantity : 0),
 
       inTransit:
         sum.inTransit +
@@ -433,10 +390,9 @@ export default function VolunteerDashboard({
           ? claim.quantity - claim.deliveredQuantity
           : 0),
 
-      delivered:
-        sum.delivered + claim.deliveredQuantity,
+      delivered: sum.delivered + claim.deliveredQuantity,
     }),
-    { reserved: 0, inTransit: 0, delivered: 0 }
+    { reserved: 0, inTransit: 0, delivered: 0 },
   );
 
   const disabled = busy || loading;
@@ -475,23 +431,11 @@ export default function VolunteerDashboard({
       )}
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard
-          title="My claims"
-          value={claims.length}
-          icon={Package}
-        />
+        <StatCard title="My claims" value={claims.length} icon={Package} />
 
-        <StatCard
-          title="Reserved items"
-          value={totals.reserved}
-          icon={Lock}
-        />
+        <StatCard title="Reserved items" value={totals.reserved} icon={Lock} />
 
-        <StatCard
-          title="In transit"
-          value={totals.inTransit}
-          icon={Truck}
-        />
+        <StatCard title="In transit" value={totals.inTransit} icon={Truck} />
 
         <StatCard
           title="Delivered items"
@@ -503,9 +447,7 @@ export default function VolunteerDashboard({
       {/* Available inventory */}
 
       <section className="mt-8 bg-white border border-slate-200 rounded-2xl p-6">
-        <h3 className="text-xl font-bold">
-          Available resources
-        </h3>
+        <h3 className="text-xl font-bold">Available resources</h3>
 
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 mt-5">
           {availableInventory.map((item) => (
@@ -525,9 +467,7 @@ export default function VolunteerDashboard({
                 {item.availableQuantity}
               </p>
 
-              <p className="text-xs text-slate-500">
-                Items available
-              </p>
+              <p className="text-xs text-slate-500">Items available</p>
 
               <button
                 disabled={disabled}
@@ -547,18 +487,14 @@ export default function VolunteerDashboard({
         </div>
 
         {!availableInventory.length && (
-          <p className="mt-5 text-slate-500">
-            No available resources.
-          </p>
+          <p className="mt-5 text-slate-500">No available resources.</p>
         )}
       </section>
 
       {/* Open shelter demand */}
 
       <section className="mt-8 bg-white border border-slate-200 rounded-2xl p-6">
-        <h3 className="text-xl font-bold">
-          Open shelter requests
-        </h3>
+        <h3 className="text-xl font-bold">Open shelter requests</h3>
 
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 mt-5">
           {requests.map((request) => (
@@ -599,22 +535,15 @@ export default function VolunteerDashboard({
       {/* Reservation form */}
 
       <section className="mt-8 bg-white border border-slate-200 rounded-2xl p-6">
-        <h3 className="text-xl font-bold">
-          Reserve resources
-        </h3>
+        <h3 className="text-xl font-bold">Reserve resources</h3>
 
         <p className="text-sm text-slate-500 mt-2">
           Only matching item types and sizes can be reserved.
         </p>
 
-        <form
-          onSubmit={reserve}
-          className="grid sm:grid-cols-2 gap-5 mt-5"
-        >
+        <form onSubmit={reserve} className="grid sm:grid-cols-2 gap-5 mt-5">
           <label className="space-y-2">
-            <span className="text-sm font-medium">
-              Inventory bundle
-            </span>
+            <span className="text-sm font-medium">Inventory bundle</span>
 
             <select
               value={form.bundleId}
@@ -631,10 +560,7 @@ export default function VolunteerDashboard({
               <option value="">Select inventory</option>
 
               {availableInventory.map((item) => (
-                <option
-                  key={item.bundleId}
-                  value={item.bundleId}
-                >
+                <option key={item.bundleId} value={item.bundleId}>
                   {pointName(item.collectionPointId)}
                   {" — "}
                   {item.itemType} / {item.sizeCategory}
@@ -666,10 +592,7 @@ export default function VolunteerDashboard({
               <option value="">Select request</option>
 
               {compatibleRequests.map((request) => (
-                <option
-                  key={request.requestId}
-                  value={request.requestId}
-                >
+                <option key={request.requestId} value={request.requestId}>
                   {shelterName(request.shelterId)}
                   {" — "}
                   {request.urgency}
@@ -681,9 +604,7 @@ export default function VolunteerDashboard({
           </label>
 
           <label className="space-y-2">
-            <span className="text-sm font-medium">
-              Reservation quantity
-            </span>
+            <span className="text-sm font-medium">Reservation quantity</span>
 
             <input
               type="number"
@@ -727,14 +648,12 @@ export default function VolunteerDashboard({
         <div className="space-y-5 mt-5">
           {claims.map((claim) => {
             const bundle = inventory.find(
-              (item) => item.bundleId === claim.bundleId
+              (item) => item.bundleId === claim.bundleId,
             );
 
-            const claimAllocations =
-              allocations[claim.claimId] || [];
+            const claimAllocations = allocations[claim.claimId] || [];
 
-            const expired =
-              Date.parse(claim.expiresAt) <= Date.now();
+            const expired = Date.parse(claim.expiresAt) <= Date.now();
 
             return (
               <article
@@ -748,7 +667,8 @@ export default function VolunteerDashboard({
                     </h4>
 
                     <p className="text-sm text-slate-500">
-                      Pickup: {bundle
+                      Pickup:{" "}
+                      {bundle
                         ? pointName(bundle.collectionPointId)
                         : claim.bundleId}
                     </p>
@@ -759,18 +679,12 @@ export default function VolunteerDashboard({
 
                 <div className="grid grid-cols-2 gap-3 mt-4">
                   <div className="bg-slate-50 rounded-lg p-3">
-                    <p className="text-xs text-slate-500">
-                      Claimed quantity
-                    </p>
-                    <p className="text-xl font-bold">
-                      {claim.quantity}
-                    </p>
+                    <p className="text-xs text-slate-500">Claimed quantity</p>
+                    <p className="text-xl font-bold">{claim.quantity}</p>
                   </div>
 
                   <div className="bg-slate-50 rounded-lg p-3">
-                    <p className="text-xs text-slate-500">
-                      Delivered quantity
-                    </p>
+                    <p className="text-xs text-slate-500">Delivered quantity</p>
                     <p className="text-xl font-bold">
                       {claim.deliveredQuantity}
                     </p>
@@ -786,8 +700,8 @@ export default function VolunteerDashboard({
 
                     {expired && (
                       <p className="mt-2 text-sm text-amber-700">
-                        Pickup deadline passed. Cancel to release
-                        the reserved stock.
+                        Pickup deadline passed. Cancel to release the reserved
+                        stock.
                       </p>
                     )}
 
@@ -820,8 +734,7 @@ export default function VolunteerDashboard({
                 <div className="space-y-3">
                   {claimAllocations.map((allocation) => {
                     const remaining =
-                      allocation.quantity -
-                      allocation.deliveredQuantity;
+                      allocation.quantity - allocation.deliveredQuantity;
 
                     const plan = plans[allocation.allocationId];
 
@@ -832,7 +745,7 @@ export default function VolunteerDashboard({
                       >
                         <div className="flex flex-wrap justify-between gap-2">
                           <h6 className="font-semibold break-all">
-                            {destinationName(allocation.requestId)}
+                            {destinationName(allocation)}
                           </h6>
 
                           <StatusBadge status={allocation.status} />
@@ -840,30 +753,20 @@ export default function VolunteerDashboard({
 
                         <div className="grid grid-cols-3 gap-3 mt-3 text-sm">
                           <div>
-                            <p className="text-slate-500">
-                              Allocated
-                            </p>
-                            <p className="font-bold">
-                              {allocation.quantity}
-                            </p>
+                            <p className="text-slate-500">Allocated</p>
+                            <p className="font-bold">{allocation.quantity}</p>
                           </div>
 
                           <div>
-                            <p className="text-slate-500">
-                              Delivered
-                            </p>
+                            <p className="text-slate-500">Delivered</p>
                             <p className="font-bold">
                               {allocation.deliveredQuantity}
                             </p>
                           </div>
 
                           <div>
-                            <p className="text-slate-500">
-                              Remaining
-                            </p>
-                            <p className="font-bold">
-                              {remaining}
-                            </p>
+                            <p className="text-slate-500">Remaining</p>
+                            <p className="font-bold">{remaining}</p>
                           </div>
                         </div>
 
@@ -888,13 +791,11 @@ export default function VolunteerDashboard({
                                       ] ?? remaining
                                     }
                                     onChange={(event) =>
-                                      setDeliveryQuantities(
-                                        (previous) => ({
-                                          ...previous,
-                                          [allocation.allocationId]:
-                                            event.target.value,
-                                        })
-                                      )
+                                      setDeliveryQuantities((previous) => ({
+                                        ...previous,
+                                        [allocation.allocationId]:
+                                          event.target.value,
+                                      }))
                                     }
                                     className={`${inputClass} max-w-40`}
                                   />
@@ -902,9 +803,7 @@ export default function VolunteerDashboard({
 
                                 <button
                                   disabled={disabled}
-                                  onClick={() =>
-                                    deliver(claim, allocation)
-                                  }
+                                  onClick={() => deliver(claim, allocation)}
                                   className={primaryButton}
                                 >
                                   Confirm delivery
@@ -913,10 +812,7 @@ export default function VolunteerDashboard({
                                 <button
                                   disabled={disabled}
                                   onClick={() =>
-                                    checkReallocation(
-                                      claim,
-                                      allocation
-                                    )
+                                    checkReallocation(claim, allocation)
                                   }
                                   className={secondaryButton}
                                 >
@@ -934,19 +830,15 @@ export default function VolunteerDashboard({
 
                                   <p className="mt-2 text-sm text-amber-800">
                                     Transferable excess:{" "}
-                                    <strong>
-                                      {plan.transferableQuantity}
-                                    </strong>
+                                    <strong>{plan.transferableQuantity}</strong>
                                   </p>
 
                                   <p className="text-sm text-amber-800">
-                                    Proposed transfer:{" "}
-                                    {plan.proposedQuantity}
+                                    Proposed transfer: {plan.proposedQuantity}
                                   </p>
 
                                   <p className="text-sm text-amber-800">
-                                    Unallocated excess:{" "}
-                                    {plan.unallocatedExcess}
+                                    Unallocated excess: {plan.unallocatedExcess}
                                   </p>
 
                                   {plan.transferableQuantity === 0 && (
@@ -992,8 +884,9 @@ export default function VolunteerDashboard({
                                           <p className="text-sm text-slate-500 mt-1">
                                             Straight-line distance:{" "}
                                             {Number(
-                                              recommendation.estimatedDistanceKm
-                                            ).toFixed(2)} km
+                                              recommendation.estimatedDistanceKm,
+                                            ).toFixed(2)}{" "}
+                                            km
                                           </p>
 
                                           <button
@@ -1003,7 +896,7 @@ export default function VolunteerDashboard({
                                                 claim,
                                                 allocation,
                                                 plan,
-                                                recommendation
+                                                recommendation,
                                               )
                                             }
                                             className={`${primaryButton} mt-3`}
@@ -1011,15 +904,15 @@ export default function VolunteerDashboard({
                                             Confirm reallocation
                                           </button>
                                         </div>
-                                      )
+                                      ),
                                     )}
                                   </div>
 
                                   <p className="text-xs text-slate-600 mt-4">
-                                    Ranked by urgency, distance and
-                                    request age. Recommendations do not
-                                    reserve stock. Confirm one transfer
-                                    at a time and refresh the plan.
+                                    Ranked by urgency, distance and request age.
+                                    Recommendations do not reserve stock.
+                                    Confirm one transfer at a time and refresh
+                                    the plan.
                                   </p>
                                 </div>
                               )}

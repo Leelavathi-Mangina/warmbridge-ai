@@ -43,6 +43,8 @@ const {
   confirmReallocation,
 } = require("../services/reallocation.service");
 
+const { enrichAllocations } = require("../services/allocationDetails.service");
+
 const { getShelterById } = require("../repositories/reallocation.repository");
 
 const {
@@ -406,9 +408,13 @@ async function handler(event) {
 
       await authorizeClaim(user, claimId);
 
-      // Retrieve claim allocations
+      // Retrieve claim allocations with destination details
       if (method === "GET" && action === "allocations") {
-        return successResponse(await listAllocationsByClaim(claimId));
+        const allocations = await listAllocationsByClaim(claimId);
+
+        const enrichedAllocations = await enrichAllocations(allocations);
+
+        return successResponse(enrichedAllocations);
       }
 
       // Confirm pickup
