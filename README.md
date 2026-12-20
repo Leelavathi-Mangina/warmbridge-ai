@@ -478,11 +478,13 @@ Future improvements could include indexed queries, scheduled expiry processing, 
 
 ## 18. Demo
 
-Live application: https://warmbridge-ai.amplify.app/
+- Live application: https://warmbridge-ai.amplify.app/
+- [Watch the WarmBridge AI Demo — AWS Winter Hacks 2026](https://youtu.be/PgSBwM4ZrRw)
 
 Authentication is required to access role-specific dashboards. Demonstration accounts are provisioned privately.
 
-The recorded demonstration will show the donation lifecycle, concurrency protection, changing shelter requirements, resource reallocation and multilingual AI assistance.
+The recorded demonstration covers the donation lifecycle, concurrency protection, changing shelter requirements, resource reallocation, multilingual AI assistance and verified test results.
+
 
 ## 19. Acknowledgements
 
